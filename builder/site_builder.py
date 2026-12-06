@@ -349,6 +349,21 @@ class SiteBuilder:
         if errors:
             raise ValueError('Content validation failed:\n  - ' + '\n  - '.join(errors))
 
+    def build_downloads_api(self) -> None:
+        """Writes /api/downloads.json: the studio's total download count (from _data/site.yml)."""
+        site = ContentLoader.load_yaml('site', {}) or {}
+        display = next((str(s.get('value', '')) for s in site.get('stats', [])
+                        if str(s.get('label', '')).lower() == 'total downloads'), '')
+        m = re.match(r'([\d.,]+)\s*([KM]?)', display, re.I)
+        count = 0
+        if m:
+            mult = {'': 1, 'K': 1_000, 'M': 1_000_000}[m.group(2).upper()]
+            count = int(round(float(m.group(1).replace(',', '')) * mult))
+        payload = {'total_downloads': count, 'display': display,
+                   'updated': datetime.now().strftime('%Y-%m-%d')}
+        self._write('api/downloads.json', json.dumps(payload, indent=2) + '\n')
+        print(f"Built api/downloads.json ({display} -> {count})")
+
     # -------------------------------------------------------------- build
     def build(self) -> None:
         self.clean()
@@ -377,6 +392,8 @@ class SiteBuilder:
 
         self._write('feed.xml', FeedBuilder.build_feed(posts))
         print("Built feed.xml")
+
+        self.build_downloads_api()
 
         LLMGenerator.build_indexes(projects, posts, compiled)
         self.copy_static_root_files()
